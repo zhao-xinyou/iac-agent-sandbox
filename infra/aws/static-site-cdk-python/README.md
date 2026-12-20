@@ -4,10 +4,23 @@ S3バケットを非公開にし、CloudFrontのOrigin Access Control（OAC）�
 
 ## 構成
 
-```text
-ブラウザ ── HTTPS ──> Route 53 ──> CloudFront ── OAC ──> 非公開S3
-                              └── ACM証明書 (us-east-1)
-GitHub Actions ── OIDC ──> IAMロール ──> CDK / S3 sync / CloudFront invalidation
+```mermaid
+flowchart TB
+  subgraph Delivery["サイト配信"]
+    Browser["閲覧者のブラウザ"] -->|HTTPS| CloudFront["CloudFront"]
+    Route53["Route 53: example.com のAlias"] -. DNS解決 .-> CloudFront
+    ACM["ACM証明書: us-east-1"] -. TLS設定 .-> CloudFront
+    CloudFront -->|OAC| S3["非公開S3"]
+  end
+
+  subgraph CI_CD["CI/CD"]
+    GitHub["GitHub Actions"] -->|OIDC| Role["AWS IAMロール"]
+    Role -->|CDK deploy| CloudFormation["CloudFormation"]
+    Role -->|S3 sync| S3
+    Role -->|Invalidation| CloudFront
+    CloudFormation --> CloudFront
+    CloudFormation --> S3
+  end
 ```
 
 カスタムドメインを使わない場合、Route 53とACM証明書は作成されず、CloudFrontが発行するドメイン名を使います。
