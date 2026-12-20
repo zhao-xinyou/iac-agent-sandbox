@@ -24,7 +24,7 @@ GitHub Actions ── OIDC ──> IAMロール ──> CDK / S3 sync / CloudFro
 リポジトリのルートから作業します。
 
 ```bash
-cd examples/static-site-cdk-python
+cd infra/aws/static-site-cdk-python
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
@@ -100,7 +100,7 @@ CDK bootstrapのCloudFormation実行ロールは、CDKアプリが作るAWSリ�
 
 ### 5. デプロイ
 
-このサンプルのファイルを`main`へpushすると、ルートの`.github/workflows/static-site-sample.yml`が起動します。GitHub ActionsがOIDCでロールを引き受け、CDKインフラをデプロイしてから`site/`をS3へ同期します。最後にCloudFrontのキャッシュを無効化します。ワークフローはPRでは実行しません。
+PRでは`.github/workflows/cdk-ci.yml`がAWS認証なしで`cdk synth`を実行し、CloudFormationテンプレートを生成できるか確認します。`main`へのpushでは`.github/workflows/static-site-sample.yml`がOIDCでロールを引き受け、CDKインフラをデプロイしてから`site/`をS3へ同期し、CloudFrontのキャッシュを無効化します。PRからAWSへデプロイするworkflowは用意していません。
 
 ## 低コストで使うポイント
 

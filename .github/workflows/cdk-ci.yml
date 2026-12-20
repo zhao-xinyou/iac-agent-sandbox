@@ -1,0 +1,50 @@
+name: CDK CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "infra/aws/static-site-cdk-python/**"
+      - ".github/workflows/cdk-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/aws/static-site-cdk-python/**"
+      - ".github/workflows/cdk-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  synth:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws/static-site-cdk-python
+    env:
+      CDK_DEFAULT_ACCOUNT: "000000000000"
+      CDK_DEFAULT_REGION: us-east-1
+      AWS_REGION: us-east-1
+      AWS_DEFAULT_REGION: us-east-1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up Node.js for AWS CDK CLI
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install AWS CDK CLI and Python dependencies
+        run: |
+          npm install --global aws-cdk@2
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Synthesize CloudFormation templates
+        run: cdk synth StaticSiteStack

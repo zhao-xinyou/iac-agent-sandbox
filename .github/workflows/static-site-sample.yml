@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "examples/static-site-cdk-python/**"
+      - "infra/aws/static-site-cdk-python/**"
       - ".github/workflows/static-site-sample.yml"
   workflow_dispatch:
 
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: examples/static-site-cdk-python
+        working-directory: infra/aws/static-site-cdk-python
     env:
       AWS_REGION: us-east-1
       AWS_DEFAULT_REGION: us-east-1
