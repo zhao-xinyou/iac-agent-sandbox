@@ -43,8 +43,12 @@ class StaticSiteStack(Stack):
         if domain_name:
             domain_name = domain_name.rstrip(".")
             hosted_zone_name = hosted_zone_name.rstrip(".")
-            if domain_name != hosted_zone_name and not domain_name.endswith(f".{hosted_zone_name}"):
-                raise ValueError("domain_name は hosted_zone_name の中にある名前を指定してください。")
+            if domain_name != hosted_zone_name and not domain_name.endswith(
+                f".{hosted_zone_name}"
+            ):
+                raise ValueError(
+                    "domain_name は hosted_zone_name の中にある名前を指定してください。"
+                )
             hosted_zone = route53.HostedZone.from_hosted_zone_attributes(
                 self,
                 "HostedZone",
@@ -65,10 +69,16 @@ class StaticSiteStack(Stack):
             default_root_object="index.html",
             domain_names=domain_names,
             certificate=certificate,
-            minimum_protocol_version=cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021,
+            minimum_protocol_version=(
+                cloudfront.SecurityPolicyProtocol.TLS_V1_2_2021
+                if certificate is not None
+                else None
+            ),
             default_behavior=cloudfront.BehaviorOptions(
                 origin=origins.S3BucketOrigin.with_origin_access_control(bucket),
-                viewer_protocol_policy=cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                viewer_protocol_policy=(
+                    cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS
+                ),
                 cache_policy=cloudfront.CachePolicy.CACHING_OPTIMIZED,
                 compress=True,
             ),
@@ -86,18 +96,26 @@ class StaticSiteStack(Stack):
                 "SiteAliasA",
                 zone=hosted_zone,
                 record_name=relative_record_name,
-                target=route53.RecordTarget.from_alias(targets.CloudFrontTarget(distribution)),
+                target=route53.RecordTarget.from_alias(
+                    targets.CloudFrontTarget(distribution)
+                ),
             )
             route53.AaaaRecord(
                 self,
                 "SiteAliasAAAA",
                 zone=hosted_zone,
                 record_name=relative_record_name,
-                target=route53.RecordTarget.from_alias(targets.CloudFrontTarget(distribution)),
+                target=route53.RecordTarget.from_alias(
+                    targets.CloudFrontTarget(distribution)
+                ),
             )
 
         CfnOutput(self, "BucketName", value=bucket.bucket_name)
         CfnOutput(self, "DistributionId", value=distribution.distribution_id)
-        CfnOutput(self, "CloudFrontUrl", value=f"https://{distribution.distribution_domain_name}")
+        CfnOutput(
+            self,
+            "CloudFrontUrl",
+            value=f"https://{distribution.distribution_domain_name}",
+        )
         if domain_name:
             CfnOutput(self, "CustomDomainUrl", value=f"https://{domain_name}")

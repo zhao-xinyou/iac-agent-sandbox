@@ -13,18 +13,18 @@ AWSを中心としたInfrastructure as Code（IaC）のサンプルと検証コ�
 ```text
 .
 ├── infra/aws/static-site-cdk-python/  # AWS CDKアプリとサンプルサイト
-└── .github/workflows/                 # synthとデプロイのGitHub Actions
+└── .github/workflows/                 # CDK synthのGitHub Actions
 ```
 
-## CI/CD
+## CI
 
 - `pull_request`では、AWS認証なしでCDKのCloudFormationテンプレートを生成します。
-- `main`へのpushでは、設定済みのGitHub Actions OIDCロールを使ってインフラをデプロイし、`site/`のファイルをS3へ同期します。
-- デプロイにはAWS側のOIDCプロバイダー、IAMロール、GitHub Actions変数の設定が必要です。詳しくはサンプルのREADMEを参照してください。
+- `main`へのpushでも同じ`cdk synth`だけを実行します。
+- GitHub ActionsからAWSへのデプロイやサイトファイルの同期は行いません。デプロイする場合は、サンプルREADMEのローカル手順を使ってください。
 
 ## はじめに
 
-構成、必要なツール、ローカルデプロイ、OIDC設定、削除手順は、各サンプルのREADMEにまとめています。
+構成、必要なツール、ローカルデプロイ、削除手順は、各サンプルのREADMEにまとめています。
 
 ## 免責事項
 

@@ -8,8 +8,6 @@ from static_site_cdk_stack import StaticSiteStack
 
 app = cdk.App()
 account = os.getenv("CDK_DEFAULT_ACCOUNT")
-if not account:
-    raise RuntimeError("AWSアカウントを取得できません。AWS CLIで認証してから実行してください。")
 
 # CloudFront で利用する ACM 証明書は us-east-1 に置く必要があります。
 region = "us-east-1"

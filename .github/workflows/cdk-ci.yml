@@ -22,7 +22,6 @@ jobs:
       run:
         working-directory: infra/aws/static-site-cdk-python
     env:
-      CDK_DEFAULT_ACCOUNT: "000000000000"
       CDK_DEFAULT_REGION: us-east-1
       AWS_REGION: us-east-1
       AWS_DEFAULT_REGION: us-east-1

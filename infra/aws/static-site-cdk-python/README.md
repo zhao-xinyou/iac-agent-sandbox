@@ -1,6 +1,6 @@
 # Python CDKで静的サイトを配信する
 
-S3バケットを非公開にし、CloudFrontのOrigin Access Control（OAC）からだけ読めるようにするサンプルです。カスタムドメインを指定すると、ACM証明書とRoute 53のA/AAAAエイリアスもCDKで作成します。GitHub ActionsはOIDCでAWSロールを引き受け、CDKのデプロイとサイトファイルの配置を行います。
+S3バケットを非公開にし、CloudFrontのOrigin Access Control（OAC）からだけ読めるようにするサンプルです。カスタムドメインを指定すると、ACM証明書とRoute 53のA/AAAAエイリアスもCDKで作成します。GitHub ActionsはAWS認証なしでCDKのCloudFormationテンプレートを生成します。AWSへのデプロイはローカルから手動で行います。
 
 このサンプルは、静的サイトをAWSへ配置する最小構成のたたき台です。実運用では、ログ、監視、WAF、バックアップ、権限の分離などを環境の要件に合わせて追加してください。
 
@@ -9,7 +9,7 @@ S3バケットを非公開にし、CloudFrontのOrigin Access Control（OAC）�
 - S3のパブリックアクセスをすべてブロックし、CloudFrontからだけ配信する
 - HTTPS、圧縮、`index.html`を含むCloudFrontディストリビューションを作成する
 - カスタムドメインを指定した場合だけ、ACM証明書とRoute 53のA/AAAAエイリアスを作成する
-- GitHub Actionsから長期アクセスキーを使わず、OIDCでCDKデプロイとサイト同期を行う
+- GitHub ActionsでAWS認証なしの`cdk synth`を実行する
 
 ## ディレクトリ構成
 
@@ -34,17 +34,15 @@ flowchart TB
     CloudFront -->|OAC| S3["非公開S3"]
   end
 
-  subgraph CI_CD["CI/CD"]
-    GitHub["GitHub Actions"] -->|OIDC| Role["AWS IAMロール"]
-    Role -->|CDK deploy| CloudFormation["CloudFormation"]
-    Role -->|S3 sync| S3
-    Role -->|Invalidation| CloudFront
-    CloudFormation --> CloudFront
-    CloudFormation --> S3
+  subgraph CI["CI（AWS認証なし）"]
+    GitHub["GitHub Actions"] -->|cdk synth| CDK["AWS CDK CLI"]
+    CDK --> CloudFormation["CloudFormationテンプレート"]
   end
 ```
 
 カスタムドメインを使わない場合、Route 53とACM証明書は作成されず、CloudFrontが発行するドメイン名を使います。
+
+GitHub ActionsからAWSリソースを作成したり、`site/`をS3へ同期したりするworkflowは現在用意していません。
 
 ## 前提
 
@@ -52,9 +50,13 @@ flowchart TB
 - Route 53を使う場合は、登録済みドメインと公開ホストゾーン
 - AWS CLI、Python 3.12、Node.js 22
 - GitHub Actionsを有効にしたリポジトリ
-- ローカルでCDKを実行する場合は、対象AWSアカウントを操作できるAWS CLIの認証情報
+- ローカルでデプロイする場合は、対象AWSアカウントを操作できるAWS CLIの認証情報
 
 `app.py`はCloudFront向けACM証明書のリージョン要件に合わせ、スタックを`us-east-1`へ固定しています。別リージョンへ変更する場合は、証明書の配置要件とバケット名、IAMポリシーを合わせて見直してください。
+
+`cdk synth`だけならAWS認証や`CDK_DEFAULT_ACCOUNT`は必要ありません。`cdk bootstrap`や`cdk deploy`を実行する場合は、AWS CLIで対象アカウントへ認証してください。
+
+カスタムドメインを指定した場合は、CloudFrontにACM証明書を設定し、TLS 1.2以降のポリシーを適用します。カスタムドメインを使わない場合はCloudFrontのデフォルト証明書を使うため、独自のTLSポリシーは設定されません。
 
 ## ローカルで初回デプロイ
 
@@ -113,63 +115,18 @@ aws cloudfront create-invalidation --distribution-id <DISTRIBUTION_ID> --paths "
 | `CloudFrontUrl` | カスタムドメイン未使用時のアクセス先 |
 | `CustomDomainUrl` | カスタムドメイン指定時のアクセス先 |
 
-## GitHub ActionsのOIDC設定
+## GitHub ActionsのCI
 
-長期間有効なアクセスキーをGitHubに保存しません。GitHub ActionsがOIDCトークンを提示し、AWS IAMロールを一時的に引き受けます。
+`.github/workflows/cdk-ci.yml`だけを使い、AWS認証なしで`cdk synth`を実行します。PRと`main`へのpushが対象です。AWSリソースの作成、S3へのファイル同期、CloudFrontのキャッシュ無効化は行いません。
 
-### 1. CDKブートストラップ
-
-上のローカル初回デプロイを済ませます。サンプルのポリシーは、既定のCDK bootstrap qualifier `hnb659fds` を使います。
-
-### 2. AWS IAMにGitHub OIDCプロバイダーを登録
-
-IAMのIdentity providersで次を登録します。
-
-- Provider URL: `https://token.actions.githubusercontent.com`
-- Audience: `sts.amazonaws.com`
-
-同じプロバイダーが既にアカウントにある場合は重ねて作成しません。
-
-### 3. IAMロールを作成
-
-`github/oidc-trust-policy.json`の`<ACCOUNT_ID>`をAWSアカウントIDに置き換え、GitHub OIDC用ロールの信頼ポリシーとして設定します。信頼対象はこのリポジトリの`main`ブランチに限定しています。
-
-`github/oidc-deploy-policy-template.json`の`<ACCOUNT_ID>`を同じアカウントIDに置き換え、作成したロールにインラインポリシーまたは管理ポリシーとして追加します。別のCDK bootstrap qualifierを使う場合は、3つのCDKロール名も実環境に合わせて変更してください。
-
-CDK bootstrapのCloudFormation実行ロールは、CDKアプリが作るAWSリソースを変更します。既定のbootstrapは広い実行権限を持つため、OIDCの信頼条件をmainブランチに絞り、PRからデプロイするワークフローを作らないでください。組織や本番環境ではCloudFormation実行ポリシーも必要なサービス・リソースに絞ります。
-
-### 4. GitHub Actions変数を登録
-
-リポジトリのSettings → Secrets and variables → Actions → Variablesに、次を登録します。
-
-| 変数 | 値 |
-|---|---|
-| `AWS_ROLE_ARN` | 作成したIAMロールのARN |
-| `DOMAIN_NAME` | 任意。例: `www.example.com` |
-| `HOSTED_ZONE_ID` | 任意。Route 53公開ホストゾーンID |
-| `HOSTED_ZONE_NAME` | 任意。例: `example.com` |
-
-カスタムドメインを使わない場合、最後の3変数は空欄のままにします。ドメインの3変数を一部だけ設定するとCDKがエラーにします。
-
-### 5. デプロイ
-
-PRでは`.github/workflows/cdk-ci.yml`がAWS認証なしで`cdk synth`を実行し、CloudFormationテンプレートを生成できるか確認します。`main`へのpush、またはActions画面からの手動実行では`.github/workflows/static-site-sample.yml`がOIDCでロールを引き受け、CDKインフラをデプロイしてから`site/`をS3へ同期し、CloudFrontのキャッシュを無効化します。PRからAWSへデプロイするworkflowは用意していません。
-
-どちらのworkflowも、次のパスに変更があった場合に自動実行されます。
+次のパスに変更があった場合に自動実行されます。
 
 ```text
 infra/aws/static-site-cdk-python/**
-.github/workflows/<対象workflow>
+.github/workflows/cdk-ci.yml
 ```
 
-GitHub Actionsのデプロイは`cdk deploy --require-approval never`を使います。OIDCロールの信頼ポリシーを`main`ブランチに限定し、PRや任意ブランチからデプロイできる設定にしないでください。
-
-### OIDC用ファイル
-
-- `github/oidc-trust-policy.json`: GitHubリポジトリの`main`ブランチだけを信頼するIAMロールの信頼ポリシー
-- `github/oidc-deploy-policy-template.json`: CDK Bootstrapロールの引き受け、S3同期、CloudFront無効化に必要な権限のテンプレート
-
-これらのJSONは`<ACCOUNT_ID>`とリポジトリ名を実環境に合わせて確認してから使ってください。サンプルの信頼ポリシーは`zhao-xinyou/iac-sandbox`を対象にしています。
+`github/oidc-trust-policy.json`と`github/oidc-deploy-policy-template.json`は、将来GitHub Actionsからのデプロイを有効にする場合の参考ファイルです。現在のworkflowからは参照していません。
 
 ## 低コストで使うポイント
 
